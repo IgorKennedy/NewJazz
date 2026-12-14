@@ -9,18 +9,20 @@ export const revalidate = 60 // agenda, vídeos e textos atualizam em até 60 se
 const DEF = { hero_title: 'Jazz ao vivo. Para momentos que ficam.', hero_sub: 'Quarteto instrumental para casamentos, empresas e restaurantes.', whatsapp: '5511973260429', instagram: 'newjazz.oficial', hero_images: [] as string[], pdf_url: null as string | null, pixel_id: null as string | null, ga_id: null as string | null }
 const H = (html: string) => ({ __html: html })
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const short = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0].toUpperCase()}.` : p[0] }
 const ytId = (u: string) => u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1]
 
 export default async function Home() {
   const today = new Date().toISOString().slice(0, 10)
-  const [s, sh, v] = await Promise.all([
+  const [s, sh, v, rv] = await Promise.all([
     supabase.from('settings').select('*').eq('id', 1).single(),
     supabase.from('shows').select('*').eq('is_public', true).gte('show_date', today).order('show_date'),
     supabase.from('videos').select('*').order('created_at', { ascending: false }),
+    supabase.from('reviews').select('*').eq('status', 'approved').order('created_at', { ascending: false }).limit(6),
   ])
   const set = { ...DEF, ...(s.data || {}) }
   const hero = set.hero_images?.length ? set.hero_images : ['/img/band-1.jpg', '/img/band-2.jpg', '/img/band-3.jpg']
-  const shows = sh.data || [], vids = v.data || []
+  const shows = sh.data || [], vids = v.data || [], reviews = rv.data || []
 
   const ld = [
     { '@context': 'https://schema.org', '@type': 'MusicGroup', name: 'New Jazz', url: 'https://www.newjazzoficial.com.br/', description: 'Quarteto instrumental de jazz, MPB e clássicos internacionais para casamentos, eventos corporativos e restaurantes.', genre: ['Jazz', 'MPB'], telephone: '+55 11 97326-0429', areaServed: ['Atibaia', 'Piracaia', 'Bom Jesus dos Perdões'], sameAs: [`https://www.instagram.com/${set.instagram}`] },
@@ -92,6 +94,22 @@ export default async function Home() {
           </section>
         )}
 
+        {reviews.length > 0 && (
+          <section id="depoimentos">
+            <div className="w">
+              <h2 className="rv">Quem contratou, recomenda.</h2>
+              <div className="grid3">
+                {reviews.map((r: any) => (
+                  <figure key={r.id} className="rv" style={{ margin: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 24, padding: 26, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div role="img" aria-label={`${r.rating} de 5 estrelas`} style={{ color: 'var(--g2)', letterSpacing: '.12em', fontSize: '1.1rem' }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
+                    <blockquote style={{ margin: 0, lineHeight: 1.55 }}>“{r.body}”</blockquote>
+                    <figcaption style={{ marginTop: 'auto', color: 'var(--mute)', fontSize: '.9rem' }}>{short(r.name)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
         <div dangerouslySetInnerHTML={H(FAQ_SEC)} />
         <LeadForm whatsapp={set.whatsapp} />
       </main>
