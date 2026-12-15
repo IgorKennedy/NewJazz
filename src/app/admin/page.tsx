@@ -119,9 +119,19 @@ function Leads({ leads, load, orcar }: { leads: Row[]; load: () => void; orcar: 
 
 function Agenda({ shows, load }: { shows: Row[]; load: () => void }) {
   const [f, setF] = useState({ d: '', t: '', c: '', p: '1' })
-  async function add() { if (!f.d || !f.t) return; await supabase.from('shows').insert({ show_date: f.d, title: f.t, city: f.c, is_public: f.p === '1' }); setF({ d: '', t: '', c: '', p: '1' }); load() }
-  async function del(id: string) { await supabase.from('shows').delete().eq('id', id); load() }
+  async function add() { if (!f.d || !f.t) return; await supabase.from('shows').insert({ show_date: f.d, title: f.t, city: f.c, is_public: f.p === '1' }); setF({ d: '', t: '', c: '', p: f.p }); load() }
+  async function del(id: string) { if (!confirm('Remover este show da agenda?')) return; await supabase.from('shows').delete().eq('id', id); load() }
   async function tog(s: Row) { await supabase.from('shows').update({ is_public: !s.is_public }).eq('id', s.id); load() }
+  const today = new Date().toISOString().slice(0, 10)
+  const upc = shows.filter((s) => s.show_date >= today).sort((a, b) => (a.show_date < b.show_date ? -1 : 1))
+  const past = shows.filter((s) => s.show_date < today).sort((a, b) => (a.show_date < b.show_date ? 1 : -1))
+  const vis = shows.filter((s) => s.is_public).length
+  const row = (s: Row) => (
+    <div className="row" key={s.id}>
+      <span>{fd(s.show_date)} · {s.title}{s.city ? ` · ${s.city}` : ''}</span>
+      <span style={{ whiteSpace: 'nowrap' }}><button className={'btn s' + (s.is_public ? '' : ' g')} onClick={() => tog(s)}>{s.is_public ? 'Visível no site' : 'Oculto'}</button> <button className="btn g s" onClick={() => del(s.id)}>Remover</button></span>
+    </div>
+  )
   return (
     <>
       <h1>Agenda</h1>
@@ -130,13 +140,14 @@ function Agenda({ shows, load }: { shows: Row[]; load: () => void }) {
           <div><label>Data</label><input type="date" value={f.d} onChange={(e) => setF({ ...f, d: e.target.value })} /></div>
           <div><label>Evento / local</label><input value={f.t} onChange={(e) => setF({ ...f, t: e.target.value })} /></div>
           <div><label>Cidade</label><input value={f.c} onChange={(e) => setF({ ...f, c: e.target.value })} /></div>
-          <div><label>Exibir no site?</label><select value={f.p} onChange={(e) => setF({ ...f, p: e.target.value })}><option value="1">Sim, público</option><option value="0">Não, privado</option></select></div>
-        </div><button className="btn" onClick={add}>Adicionar à agenda</button>
+          <div><label>Mostrar no site?</label><select value={f.p} onChange={(e) => setF({ ...f, p: e.target.value })}><option value="1">Sim</option><option value="0">Não</option></select></div>
+        </div>
+        <button className="btn" onClick={add}>Adicionar à agenda</button>
+        <p className="note" style={{ marginTop: 10 }}>Para registrar um show que já aconteceu, escolha uma data passada e deixe visível no site. Você escolhe, show a show, o que os visitantes veem.</p>
       </div>
-      <div className="panel"><h2>Todos os shows</h2>
-        {shows.map((s) => <div className="row" key={s.id}><span>{fd(s.show_date)} · {s.title} · {s.city}</span><span><button className="btn g s" onClick={() => tog(s)}>{s.is_public ? 'Público' : 'Privado'}</button> <button className="btn g s" onClick={() => del(s.id)}>Remover</button></span></div>)}
-        {!shows.length && <p className="note">Agenda vazia.</p>}
-        <p className="note" style={{ marginTop: 10 }}>Só shows públicos aparecem no site (data, local e cidade), em até 1 minuto.</p>
+      <div className="panel"><h2>Próximos shows</h2>{upc.length ? upc.map(row) : <p className="note">Nenhum show futuro.</p>}</div>
+      <div className="panel"><h2>Shows realizados</h2>{past.length ? past.map(row) : <p className="note">Nenhum show realizado cadastrado.</p>}
+        <p className="note" style={{ marginTop: 10 }}>{vis} show(s) visível(is) no site. Na página aparecem os próximos shows e os 12 realizados mais recentes marcados como visíveis (atualiza em até 1 minuto).</p>
       </div>
     </>
   )
@@ -212,6 +223,7 @@ function Reviews({ revs, load }: { revs: Row[]; load: () => void }) {
   const [msg, setMsg] = useState('')
   async function st(id: string, status: string) { await supabase.from('reviews').update({ status }).eq('id', id); load() }
   async function del(id: string) { await supabase.from('reviews').delete().eq('id', id); load() }
+  async function ver(id: string, verified: boolean) { await supabase.from('reviews').update({ verified }).eq('id', id); load() }
   async function copy() { try { await navigator.clipboard.writeText(link); setMsg('Link copiado!') } catch { setMsg('Copie o link manualmente.') } }
   const list = [...revs].sort((a, b) => ORD[a.status] - ORD[b.status])
   return (
@@ -220,7 +232,7 @@ function Reviews({ revs, load }: { revs: Row[]; load: () => void }) {
       <div className="panel"><h2>Link para enviar aos clientes</h2>
         <input readOnly value={link} onFocus={(e) => e.target.select()} />
         <p style={{ marginTop: 12 }}><button className="btn s" onClick={copy}>Copiar link</button> <span className="note">{msg}</span></p>
-        <p className="note">A página não aparece no menu do site nem no Google. Só quem recebe o link consegue abrir. Publique as avaliações como foram escritas, sem editar o texto do cliente.</p>
+        <p className="note">A página não aparece no menu do site nem no Google. Só quem recebe o link consegue abrir. Publique as avaliações como foram escritas, sem editar o texto do cliente. Marque o selo “Cliente verificado” somente para quem você confirmou que contratou a banda.</p>
       </div>
       <div className="panel"><h2>Avaliações recebidas</h2>
         {list.map((r) => (
@@ -229,6 +241,7 @@ function Reviews({ revs, load }: { revs: Row[]; load: () => void }) {
               <div><b className="ok">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</b> · {r.name} · <span className="note">{new Date(r.created_at).toLocaleDateString('pt-BR')}</span></div>
               <p style={{ margin: '6px 0 0' }}>{r.body}</p>
               <span className={r.status === 'approved' ? 'ok note' : r.status === 'pending' ? 'warn note' : 'bad note'}>{SL[r.status]}</span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, color: 'var(--ink)', fontSize: '.88rem' }}><input type="checkbox" style={{ width: 'auto' }} checked={!!r.verified} onChange={(e) => ver(r.id, e.target.checked)} /> Selo “Cliente verificado”</label>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {r.status !== 'approved' && <button className="btn s" onClick={() => st(r.id, 'approved')}>Aprovar</button>}

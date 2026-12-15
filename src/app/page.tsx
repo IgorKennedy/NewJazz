@@ -10,19 +10,36 @@ const DEF = { hero_title: 'Jazz ao vivo. Para momentos que ficam.', hero_sub: 'Q
 const H = (html: string) => ({ __html: html })
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const short = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0].toUpperCase()}.` : p[0] }
+const AV = ['#5f7233', '#3b5b8a', '#8a5a2b', '#7a3b6a', '#2f7a6a', '#8a3b3b']
+const hash = (t: string) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
+const initials = (n: string) => { const p = n.trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() }
+const when = (d: string) => new Date(d).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
+const agRow = (x: any, past: boolean) => {
+  const [y, m, d] = x.show_date.split('-')
+  return (
+    <div className="ag" key={x.id} style={past ? { opacity: 0.88 } : undefined}>
+      <div className="dt"><b>{d}</b><span>{MES[+m - 1]}{past ? ' ' + y : ''}</span></div>
+      <div><p><b>{x.title}</b></p><small>{x.city}</small></div>
+    </div>
+  )
+}
 const ytId = (u: string) => u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1]
 
 export default async function Home() {
   const today = new Date().toISOString().slice(0, 10)
   const [s, sh, v, rv] = await Promise.all([
     supabase.from('settings').select('*').eq('id', 1).single(),
-    supabase.from('shows').select('*').eq('is_public', true).gte('show_date', today).order('show_date'),
+    supabase.from('shows').select('*').eq('is_public', true).order('show_date'),
     supabase.from('videos').select('*').order('created_at', { ascending: false }),
     supabase.from('reviews').select('*').eq('status', 'approved').order('created_at', { ascending: false }).limit(6),
   ])
   const set = { ...DEF, ...(s.data || {}) }
   const hero = set.hero_images?.length ? set.hero_images : ['/img/band-1.jpg', '/img/band-2.jpg', '/img/band-3.jpg']
   const shows = sh.data || [], vids = v.data || [], reviews = rv.data || []
+  const yAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10)
+  const upcoming = shows.filter((x: any) => x.show_date >= today)
+  const pastAll = shows.filter((x: any) => x.show_date < today).sort((a: any, b: any) => (a.show_date < b.show_date ? 1 : -1))
+  const past = pastAll.slice(0, 12), recent = pastAll.filter((x: any) => x.show_date >= yAgo).length
 
   const ld = [
     { '@context': 'https://schema.org', '@type': 'MusicGroup', name: 'New Jazz', url: 'https://www.newjazzoficial.com.br/', description: 'Quarteto instrumental de jazz, MPB e clássicos internacionais para casamentos, eventos corporativos e restaurantes.', genre: ['Jazz', 'MPB'], telephone: '+55 11 97326-0429', areaServed: ['Atibaia', 'Piracaia', 'Bom Jesus dos Perdões'], sameAs: [`https://www.instagram.com/${set.instagram}`] },
@@ -41,18 +58,15 @@ export default async function Home() {
         <section id="agenda" style={{ background: 'var(--card)' }}>
           <div className="w">
             <h2 className="rv">Onde a New Jazz vai tocar.</h2>
-            <p className="sub rv">Próximos shows abertos ao público.</p>
-            <div className="agl rv">
-              {shows.length ? shows.map((x: any) => {
-                const [, m, d] = x.show_date.split('-')
-                return (
-                  <div className="ag" key={x.id}>
-                    <div className="dt"><b>{d}</b><span>{MES[+m - 1]}</span></div>
-                    <div><p><b>{x.title}</b></p><small>{x.city}</small></div>
-                  </div>
-                )
-              }) : <p className="sub">Novas datas em breve. Siga a banda no Instagram.</p>}
-            </div>
+            <p className="sub rv">{upcoming.length ? 'Próximos shows abertos ao público.' : 'Novas datas em breve. Siga a banda no Instagram.'}</p>
+            {upcoming.length > 0 && <div className="agl rv">{upcoming.map((x: any) => agRow(x, false))}</div>}
+            {past.length > 0 && (
+              <>
+                <h3 className="rv" style={{ textAlign: 'center', marginTop: 56, fontSize: '1.4rem' }}>Shows recentes</h3>
+                {recent >= 3 && <p className="sub rv" style={{ marginTop: 8, fontSize: '1rem' }}>{recent} shows nos últimos 12 meses</p>}
+                <div className="agl rv" style={{ marginTop: 24 }}>{past.map((x: any) => agRow(x, true))}</div>
+              </>
+            )}
           </div>
         </section>
 
@@ -100,10 +114,25 @@ export default async function Home() {
               <h2 className="rv">Quem contratou, recomenda.</h2>
               <div className="grid3">
                 {reviews.map((r: any) => (
-                  <figure key={r.id} className="rv" style={{ margin: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 24, padding: 26, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    <div role="img" aria-label={`${r.rating} de 5 estrelas`} style={{ color: 'var(--g2)', letterSpacing: '.12em', fontSize: '1.1rem' }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
-                    <blockquote style={{ margin: 0, lineHeight: 1.55 }}>“{r.body}”</blockquote>
-                    <figcaption style={{ marginTop: 'auto', color: 'var(--mute)', fontSize: '.9rem' }}>{short(r.name)}</figcaption>
+                  <figure key={r.id} className="rv" style={{ margin: 0, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 24, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div aria-hidden="true" style={{ width: 46, height: 46, borderRadius: '50%', background: AV[hash(r.name) % AV.length], color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, flex: 'none' }}>{initials(r.name)}</div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          {short(r.name)}
+                          {r.verified && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '.75rem', fontWeight: 500, color: 'var(--g2)' }}>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1" /><path d="M22 4 12 14l-3-3" /></svg>Cliente verificado
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '.85rem' }}>
+                          <span role="img" aria-label={`${r.rating} de 5 estrelas`} style={{ color: 'var(--g2)', letterSpacing: '.1em' }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>
+                          <span style={{ color: 'var(--mute)' }}>{when(r.created_at)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <blockquote style={{ margin: 0, lineHeight: 1.55 }}>{r.body}</blockquote>
                   </figure>
                 ))}
               </div>
