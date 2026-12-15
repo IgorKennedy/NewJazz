@@ -14,12 +14,17 @@ const AV = ['#5f7233', '#3b5b8a', '#8a5a2b', '#7a3b6a', '#2f7a6a', '#8a3b3b']
 const hash = (t: string) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
 const initials = (n: string) => { const p = n.trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() }
 const when = (d: string) => new Date(d).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
-const agRow = (x: any, past: boolean) => {
+const agRow = (x: any, past: boolean, next: boolean) => {
   const [y, m, d] = x.show_date.split('-')
+  const strike = past ? { textDecoration: 'line-through' } : undefined
+  const tag = past ? 'Realizado' : next ? 'Próximo show' : ''
   return (
-    <div className="ag" key={x.id} style={past ? { opacity: 0.88 } : undefined}>
-      <div className="dt"><b>{d}</b><span>{MES[+m - 1]}{past ? ' ' + y : ''}</span></div>
-      <div><p><b>{x.title}</b></p><small>{x.city}</small></div>
+    <div className="ag" key={x.id} style={past ? { opacity: 0.7 } : undefined}>
+      <div className="dt" style={next ? { borderColor: 'var(--g2)' } : undefined}><b style={strike}>{d}</b><span style={strike}>{MES[+m - 1]} {y}</span></div>
+      <div>
+        <p><b>{x.title}</b></p>
+        <small>{x.city}{x.city && tag ? ' · ' : ''}{tag && <span style={next ? { color: 'var(--g2)', fontWeight: 600 } : undefined}>{tag}</span>}</small>
+      </div>
     </div>
   )
 }
@@ -40,6 +45,8 @@ export default async function Home() {
   const upcoming = shows.filter((x: any) => x.show_date >= today)
   const pastAll = shows.filter((x: any) => x.show_date < today).sort((a: any, b: any) => (a.show_date < b.show_date ? 1 : -1))
   const past = pastAll.slice(0, 12), recent = pastAll.filter((x: any) => x.show_date >= yAgo).length
+  const timeline = [...pastAll.slice(0, 12)].reverse().concat(upcoming)
+  const nextId = upcoming[0]?.id
 
   const ld = [
     { '@context': 'https://schema.org', '@type': 'MusicGroup', name: 'New Jazz', url: 'https://www.newjazzoficial.com.br/', description: 'Quarteto instrumental de jazz, MPB e clássicos internacionais para casamentos, eventos corporativos e restaurantes.', genre: ['Jazz', 'MPB'], telephone: '+55 11 97326-0429', areaServed: ['Atibaia', 'Piracaia', 'Bom Jesus dos Perdões'], sameAs: [`https://www.instagram.com/${set.instagram}`] },
@@ -58,15 +65,10 @@ export default async function Home() {
         <section id="agenda" style={{ background: 'var(--card)' }}>
           <div className="w">
             <h2 className="rv">Onde a New Jazz vai tocar.</h2>
-            <p className="sub rv">{upcoming.length ? 'Próximos shows abertos ao público.' : 'Novas datas em breve. Siga a banda no Instagram.'}</p>
-            {upcoming.length > 0 && <div className="agl rv">{upcoming.map((x: any) => agRow(x, false))}</div>}
-            {past.length > 0 && (
-              <>
-                <h3 className="rv" style={{ textAlign: 'center', marginTop: 56, fontSize: '1.4rem' }}>Shows recentes</h3>
-                {recent >= 3 && <p className="sub rv" style={{ marginTop: 8, fontSize: '1rem' }}>{recent} shows nos últimos 12 meses</p>}
-                <div className="agl rv" style={{ marginTop: 24 }}>{past.map((x: any) => agRow(x, true))}</div>
-              </>
-            )}
+            <p className="sub rv">{timeline.length ? 'Do mais antigo ao mais recente. Os shows já realizados aparecem riscados.' : 'Novas datas em breve. Siga a banda no Instagram.'}</p>
+            {recent >= 3 && <p className="sub rv" style={{ marginTop: 8, fontSize: '1rem' }}>{recent} shows nos últimos 12 meses</p>}
+            {timeline.length > 0 && <div className="agl rv">{timeline.map((x: any) => agRow(x, x.show_date < today, x.id === nextId))}</div>}
+            {timeline.length > 0 && !upcoming.length && <p className="sub rv" style={{ marginTop: 24, fontSize: '1rem' }}>Novas datas em breve.</p>}
           </div>
         </section>
 
